@@ -1055,8 +1055,6 @@ class IPTVPlayerApp(QMainWindow):
                 search_bar.search_action.setIcon(self.search_icon)
             if hasattr(search_bar, 'sort_button'):
                 search_bar.sort_button.setIcon(self.sorting_icon)
-            if hasattr(search_bar, 'clear_button'):
-                search_bar.clear_button.setIcon(self.clear_btn_icon)
             if hasattr(search_bar, 'category_visibility_button'):
                 search_bar.category_visibility_button.setIcon(
                     self._category_icon(color)
@@ -1795,18 +1793,10 @@ class IPTVPlayerApp(QMainWindow):
             )
         )
 
-        # Keep clearing independent from editor focus for the same reason.
-        clear_button = QToolButton()
-        clear_button.setIcon(self.clear_btn_icon)
-        clear_button.setIconSize(self.tab_icon_size)
-        clear_button.setToolButtonStyle(Qt.ToolButtonIconOnly)
-        clear_button.setToolTip("Clear search")
-
-        clear_button.clicked.connect(lambda: self.clear_search(search_bar, list_content_type, stream_type, list_widgets, search_history_list_idx))
+        search_bar.setClearButtonEnabled(True)
 
         # Store references on the editor for tests and future UI customization.
         search_bar.sort_button = sort_button
-        search_bar.clear_button = clear_button
         search_bar.sorting_menu = sorting_menu
         search_bar.sorting_group = sorting_group
         search_bar.sort_actions = {
@@ -1842,9 +1832,6 @@ class IPTVPlayerApp(QMainWindow):
         container_layout.setContentsMargins(0, 0, 0, 0)
         container_layout.setSpacing(2)
         container_layout.addWidget(search_bar)
-        # Keep the clear action beside the field it affects. It only empties the
-        # search text and never changes sorting or category visibility settings.
-        container_layout.addWidget(clear_button)
         if list_content_type == 'category':
             category_visibility_button = QToolButton()
             category_visibility_button.setIcon(
@@ -1886,7 +1873,7 @@ class IPTVPlayerApp(QMainWindow):
             container_layout.addWidget(add_category_button)
         container_layout.addWidget(sort_button)
 
-        toolbar_controls = [search_bar, clear_button, sort_button]
+        toolbar_controls = [search_bar, sort_button]
         if list_content_type == 'category':
             toolbar_controls.extend([
                 category_visibility_button,
@@ -1898,6 +1885,27 @@ class IPTVPlayerApp(QMainWindow):
         for control in toolbar_controls:
             control.setFixedHeight(toolbar_height)
 
+        search_timer = QTimer(search_bar)
+        search_timer.setSingleShot(True)
+        search_timer.setInterval(400)
+        search_bar.search_timer = search_timer
+
+        def schedule_search(text):
+            if not text:
+                search_timer.stop()
+                search_history_list_idx[0] = -1
+                self.search_in_list(list_content_type, stream_type, "")
+                return
+            search_bar.pending_search_text = text
+            search_timer.start()
+
+        def apply_pending_search():
+            text = search_bar.pending_search_text
+            if text == search_bar.text():
+                self.search_in_list(list_content_type, stream_type, text)
+
+        search_timer.timeout.connect(apply_pending_search)
+        search_bar.textEdited.connect(schedule_search)
         search_bar.keyPressEvent = lambda event: self.search_bar_key_pressed(
             event,
             search_bar,
@@ -1906,6 +1914,7 @@ class IPTVPlayerApp(QMainWindow):
             list_widgets,
             search_history_list,
             search_history_list_idx,
+            schedule_search,
         )
 
         return container
@@ -2257,13 +2266,6 @@ class IPTVPlayerApp(QMainWindow):
             # Leaving this category will discard its Qt items, so returning rebuilds
             # the view with the global sorting preference.
             self.active_category_view_key[stream_type] = None
-
-    def clear_search(self, search_bar, list_content_type, stream_type, list_widgets, history_list_idx):
-        search_bar.clear()
-
-        history_list_idx[0] = -1
-
-        self.search_in_list(list_content_type, stream_type, "")
 
     def sort_list(self, search_bar, list_content_type, stream_type, list_widgets, sorting_enabled, sort_order):
         """Rebuild a column in its chosen order, preserving navigation rows.
@@ -6957,12 +6959,12 @@ class IPTVPlayerApp(QMainWindow):
             print(f"Could not build embedded playlist: {e}")
             return [{'name': url, 'url': url}], 0, ""
 
-    def search_bar_key_pressed(self, e, search_bar, list_content_type, stream_type, list_widgets, history_list, history_list_idx):
+    def search_bar_key_pressed(self, e, search_bar, list_content_type, stream_type, list_widgets, history_list, history_list_idx, schedule_search):
         search_history_size = len(history_list)
         text = search_bar.text()
 
         key = e.key()
-        if key == Qt.Key_Return:
+        if key in (Qt.Key_Return, Qt.Key_Enter):
             history_list_idx[0] = 0
 
             if text:
@@ -6971,7 +6973,9 @@ class IPTVPlayerApp(QMainWindow):
                 if search_history_size >= self.max_search_history_size:
                     history_list.pop(-1)
 
-            self.search_in_list(list_content_type, stream_type, text)
+            if search_bar.search_timer.isActive():
+                search_bar.search_timer.stop()
+                self.search_in_list(list_content_type, stream_type, text)
         elif key == Qt.Key_Up:
             if not history_list:
                 return
@@ -6981,6 +6985,7 @@ class IPTVPlayerApp(QMainWindow):
                 history_list_idx[0] = search_history_size - 1
 
             search_bar.setText(history_list[history_list_idx[0]])
+            schedule_search(search_bar.text())
         elif key == Qt.Key_Down:
             if not history_list:
                 return
@@ -6991,24 +6996,9 @@ class IPTVPlayerApp(QMainWindow):
                 search_bar.clear()
             else:
                 search_bar.setText(history_list[history_list_idx[0]])
-        elif key == Qt.Key_Left:
-            search_bar.cursorBackward(False, 1)
-        elif key == Qt.Key_Right:
-            search_bar.cursorForward(False, 1)
-        elif key == Qt.Key_Backspace:
-            search_bar.backspace()
-        elif key == Qt.Key_Delete:
-            if search_bar.cursorPosition() < len(text):
-                search_bar.cursorForward(False, 1)
-                search_bar.backspace()
-        elif key == Qt.Key_Home:
-            if search_bar.cursorPosition() != 0:
-                search_bar.setCursorPosition(0)
-        elif key == Qt.Key_End:
-            if search_bar.cursorPosition() != len(text):
-                search_bar.setCursorPosition(len(text))
+            schedule_search(search_bar.text())
         else:
-            search_bar.insert(e.text())
+            QLineEdit.keyPressEvent(search_bar, e)
 
     def _apply_active_stream_search(self, stream_type):
         """Reapply the retained query after replacing a category's rows."""

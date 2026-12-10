@@ -540,7 +540,8 @@ class EmbeddedPlayerWindow(QMainWindow):
         self.sidebar_search = QLineEdit()
         self.sidebar_search.setObjectName("sidebarSearch")
         self.sidebar_search.setPlaceholderText("Filter…")
-        self.sidebar_search.textChanged.connect(self._refresh_sidebar)
+        self.sidebar_search.setClearButtonEnabled(True)
+        self.sidebar_search.textChanged.connect(self._filter_sidebar)
 
         self.playlist_list = KeyboardNavigableListWidget()
         self.playlist_list.setObjectName("playlistList")
@@ -2096,14 +2097,9 @@ class EmbeddedPlayerWindow(QMainWindow):
             self._wake_controls()
 
     def _refresh_sidebar(self):
-        # Use the same search rules as the main lists: ignore case, accents,
-        # punctuation, and word order while allowing partial-word matches.
-        search_terms = normalize_search_text(self.sidebar_search.text()).split()
         self.playlist_list.clear()
         for i, entry in enumerate(self._playlist):
             name = entry.get('name', '')
-            if not title_matches_search(name, search_terms):
-                continue
             item = QListWidgetItem(f"{i + 1:>3}.  {name}")
             item.setData(Qt.UserRole, i)
             self.playlist_list.addItem(item)
@@ -2111,7 +2107,16 @@ class EmbeddedPlayerWindow(QMainWindow):
                 self.playlist_list.setCurrentItem(item)
         # The delegate includes font metrics and theme padding in logical pixels.
         self._playlist_width_hint = self.playlist_list.sizeHintForColumn(0)
+        self._filter_sidebar()
         self._update_sidebar_width()
+
+    def _filter_sidebar(self):
+        # Keep the width measured from the full playlist while filtering.
+        search_terms = normalize_search_text(self.sidebar_search.text()).split()
+        for i in range(self.playlist_list.count()):
+            self.playlist_list.item(i).setHidden(
+                not title_matches_search(self._playlist[i].get('name', ''), search_terms)
+            )
 
     def _update_sidebar_width(self):
         """Fit playlist titles while reserving at least 40% of the window for video."""
@@ -2121,7 +2126,10 @@ class EmbeddedPlayerWindow(QMainWindow):
         chrome_width = (margins.left() + margins.right()
                         + 2 * self.playlist_list.frameWidth()
                         + self.playlist_list.verticalScrollBar().sizeHint().width())
-        desired_width = max(1, self._playlist_width_hint + chrome_width)
+        desired_width = max(
+            self.sidebar_search.minimumSizeHint().width() + margins.left() + margins.right(),
+            self._playlist_width_hint + chrome_width,
+        )
         available_width = max(1, int(self.centralWidget().width() * 0.6))
         if not self._is_fullscreen:
             # The video has its own minimum width. A fixed sidebar wider than

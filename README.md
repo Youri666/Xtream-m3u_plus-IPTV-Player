@@ -11,6 +11,8 @@ It supports Xtream Codes accounts, including credential extraction from Xtream M
 
 [**View all releases**](https://github.com/Youri666/Xtream-m3u_plus-IPTV-Player/releases)
 
+**Downloading a macOS DMG?** The release builds are distributed without a Developer ID signature or Apple notarization. If macOS blocks the app on first launch, follow the [macOS installation and first-launch steps](#install-and-open-on-macos).
+
 # Features
 
 - **Windows, macOS, and Linux support**
@@ -43,6 +45,7 @@ For external playback, the following players are supported:
 
 # User Guide
 
+- [Install and open on macOS](#install-and-open-on-macos)
 - [Main interface](#main-interface)
   - [Custom categories](#custom-categories)
   - [Switching accounts](#switching-accounts)
@@ -59,6 +62,19 @@ For external playback, the following players are supported:
   - [Updates](#updates)
 - [Internal player](#internal-player)
   - [Keyboard shortcuts](#keyboard-shortcuts)
+
+## Install and open on macOS
+
+1. Open the DMG and drag `IPTV Player.app` onto the **Applications** shortcut.
+2. Open **IPTV Player** from **Applications**.
+
+If macOS blocks the launch and you trust the copy you downloaded:
+
+1. Dismiss the alert.
+2. Open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** for IPTV Player.
+3. Confirm the prompt and authenticate if macOS asks you to.
+
+**Open Anyway** is available for about an hour after the blocked launch. macOS saves an exception for this app. [Apple's first-launch instructions](https://support.apple.com/en-us/102445)
 
 ## Main interface
 
@@ -456,19 +472,9 @@ The `.app` bundle can be used for local testing. The versioned `.dmg` package is
 
 #### 3. Install the application
 
-Open the `.dmg` you built or downloaded from [GitHub Releases](https://github.com/Youri666/Xtream-m3u_plus-IPTV-Player/releases). Drag `IPTV Player.app` onto the `Applications` shortcut, then open **IPTV Player** from **Applications**.
+Follow the [macOS installation and first-launch steps](#install-and-open-on-macos) with the DMG you built.
 
 The build script removes PyInstaller's duplicate executable folder after the `.app` bundle has been created.
-
-#### If macOS blocks the first launch
-
-Release builds are distributed without a Developer ID signature or Apple notarization. If macOS blocks IPTV Player from opening and you trust the copy you downloaded:
-
-1. Dismiss the alert after trying to open **IPTV Player** from **Applications**.
-2. Open **System Settings**, choose **Privacy & Security**, and scroll down to **Security**.
-3. Click **Open Anyway** for IPTV Player and confirm the prompt. Authenticate if macOS asks you to.
-
-**Open Anyway** is available for about an hour after the blocked launch. macOS saves an exception for this app. See [Apple's first-launch instructions](https://support.apple.com/en-us/102445).
 
 </details>
 
@@ -497,6 +503,15 @@ Internal Player. The script installs the Python bindings, which do not include
 VLC/libVLC itself.
 
 </details>
+
+# Build and publish a GitHub release
+
+1. Merge the release changes into `main`. Check that `CURRENT_VERSION` in [iptv_player/constants.py](iptv_player/constants.py) matches the intended tag exactly, including the leading `v` and any beta suffix.
+2. In **Releases → Draft a new release**, use **Choose a tag** to select the release tag. If the intended release commit is the tip of `main`, you can enter a new tag here and select `main` as its target. Add the title and release notes.
+3. For beta tags such as `v3.2.3-beta` or `v3.2.3-beta2`, check **This is a pre-release**. For a stable release, leave the box unchecked. Click **Save draft**. The workflow needs both the saved draft and an existing Git tag. If the tag is missing from the workflow selector, verify it on the repository's **Tags** page and push it at the intended commit if needed.
+4. In **Actions → Build release binaries → Run workflow**, select the release **tag**, check **Attach builds to the draft release for the selected tag**, and click **Run workflow**.
+5. Wait for the four builds and **Attach binaries to draft release** to succeed. Open the draft and verify that **Assets** contains the Rocky Linux archive, Windows ZIP, macOS Apple Silicon DMG, and macOS Intel DMG. Each filename should include the release version.
+6. Confirm the pre-release checkbox matches the intended release type, then click **Publish release**.
 
 # Configuration migrations
 
