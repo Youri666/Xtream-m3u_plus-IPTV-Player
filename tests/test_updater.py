@@ -26,6 +26,31 @@ class UpdateCheckerTests(unittest.TestCase):
     def test_newer_beta_is_offered_to_beta_users(self):
         self.assertTrue(is_newer_version("V3.1.1-beta", "V3.1.0-beta"))
 
+    def test_numbered_betas_sort_before_the_final_release(self):
+        final = "v3.2.3"
+        betas = [f"{final}-beta"] + [f"{final}-beta{i}" for i in range(2, 11)]
+        for earlier, later in zip(betas, betas[1:]):
+            self.assertTrue(is_newer_version(later, earlier))
+            self.assertFalse(is_newer_version(earlier, later))
+        for beta in betas:
+            with self.subTest(beta=beta):
+                self.assertTrue(is_newer_version(final, beta))
+                self.assertFalse(is_newer_version(beta, final))
+
+        response = Mock()
+        versions = [final, *reversed(betas)]
+        response.json.return_value = [
+            {"tag_name": version, "html_url": f"https://example.com/{version}"}
+            for version in versions
+        ]
+        request_get = Mock(return_value=response)
+        for beta in betas:
+            release = fetch_latest_release("example/project", 3, beta, request_get)
+            self.assertEqual(release.version, final)
+        response.json.return_value.pop(0)
+        release = fetch_latest_release("example/project", 3, betas[0], request_get)
+        self.assertEqual(release.version, betas[-1])
+
     def test_fetches_latest_release_with_bounded_timeouts(self):
         response = Mock()
         response.json.return_value = [{

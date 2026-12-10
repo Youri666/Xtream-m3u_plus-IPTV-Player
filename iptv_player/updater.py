@@ -5,6 +5,11 @@ import re
 
 import requests
 
+_PRERELEASE_SUFFIX = re.compile(
+    r"(?<=\d)[-_.]?(alpha|beta|rc)(?:[-_.]?(\d+))?$", re.IGNORECASE
+)
+_RELEASE_STAGE = {"alpha": 0, "beta": 1, "rc": 2}
+
 
 @dataclass(frozen=True)
 class ReleaseInfo:
@@ -21,24 +26,25 @@ def version_components(version):
 
 def is_prerelease_version(version):
     """Return whether a release tag contains a prerelease suffix."""
-    return bool(re.search(r"\d(?:[-_.]?(?:alpha|beta|rc))", version or "", re.I))
+    return bool(_PRERELEASE_SUFFIX.search((version or "").strip()))
 
 
 def is_newer_version(candidate, current):
     """Return whether a candidate tag represents a newer application version."""
-    candidate_parts = version_components(candidate)
-    current_parts = version_components(current)
-    width = max(len(candidate_parts), len(current_parts))
-    candidate_parts += (0,) * (width - len(candidate_parts))
-    current_parts += (0,) * (width - len(current_parts))
-    if candidate_parts != current_parts:
-        return candidate_parts > current_parts
-    return is_prerelease_version(current) and not is_prerelease_version(candidate)
+    return _version_sort_key(candidate) > _version_sort_key(current)
 
 
 def _version_sort_key(version):
-    """Sort releases numerically, preferring stable at an equal version."""
-    return version_components(version), not is_prerelease_version(version)
+    """Order by base version, release stage, then prerelease number."""
+    version = (version or "").strip()
+    suffix = _PRERELEASE_SUFFIX.search(version)
+    components = version_components(version[:suffix.start()] if suffix else version)
+    while components and components[-1] == 0:
+        components = components[:-1]
+    if suffix:
+        stage, number = suffix.groups()
+        return components, _RELEASE_STAGE[stage.lower()], int(number or 1)
+    return components, len(_RELEASE_STAGE), 0
 
 
 def fetch_latest_release(
